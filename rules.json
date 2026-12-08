@@ -1,0 +1,10 @@
+{
+  "GUIDE": {
+    "public_reply": "Just sent it to your DMs!",
+    "dm_text": "Hey! Here is the free guide you asked for: https://google.com "
+  },
+  "LINK": {
+    "public_reply": "Check your inbox!",
+    "dm_text": "Here is the link you requested: www.google.com "
+  }
+}
