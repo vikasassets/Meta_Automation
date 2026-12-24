@@ -1,7 +1,7 @@
 import json
 import os
 from pathlib import Path
-from fastapi import FastAPI, Request, Query, HTTPException, BackgroundTasks
+from fastapi import FastAPI, Request, Query, HTTPException
 from fastapi.responses import PlainTextResponse
 from dotenv import load_dotenv
 
@@ -9,11 +9,12 @@ from app.instagram_api import send_private_reply, reply_to_comment
 
 load_dotenv()
 VERIFY_TOKEN = os.getenv("VERIFY_TOKEN")
-RULES_PATH = Path("rules.json")
+IG_USER_ID = os.getenv("IG_USER_ID")
+RULES_PATH = Path(__file__).resolve().parent.parent / "rules.json"
 
 app = FastAPI()
 
-# Keeps track of comments we already replied to so we never spam duplicates
+# Keeps track of comments we already replied to during active runtime
 processed_comments = set()
 
 
@@ -56,12 +57,12 @@ def verify_webhook(
     hub_challenge: str = Query(None, alias="hub.challenge"),
 ):
     if hub_mode == "subscribe" and hub_verify_token == VERIFY_TOKEN:
-        return PlainTextResponse(content=hub_challenge, status_code=200)
+        return PlainTextResponse(content=hub_challenge or "", status_code=200)
     raise HTTPException(status_code=403, detail="Verification token mismatch")
 
 
 @app.post("/webhook")
-async def receive_webhook(request: Request, background_tasks: BackgroundTasks):
+async def receive_webhook(request: Request):
     payload = await request.json()
     print("🔔 Incoming Webhook:", payload)
 
@@ -72,8 +73,13 @@ async def receive_webhook(request: Request, background_tasks: BackgroundTasks):
                 value = change.get("value", {})
                 comment_id = value.get("id")
                 comment_text = value.get("text", "")
+                commenter_id = value.get("from", {}).get("id")
 
-                # Run the reply logic in the background so Meta gets an instant 200 OK
-                background_tasks.add_task(handle_comment_event, comment_id, comment_text)
+                # Skip replies posted by the bot's own account
+                if IG_USER_ID and commenter_id == IG_USER_ID:
+                    continue
+
+                # Run directly so serverless platforms finish sending before returning 200 OK
+                handle_comment_event(comment_id, comment_text)
 
     return {"status": "received"}
